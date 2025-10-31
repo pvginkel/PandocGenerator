@@ -89,13 +89,13 @@ Use the template in `<file_map_entry_template>` for each area you list:
 
 ### 3) Data Model / Contracts
 
-* **Data shapes** new/changed (request/response bodies, events/messages, DB tables/columns, config). Use concise JSON or table snippets.
+* **Data shapes** new/changed (request/response bodies, events/messages, file formats, config). Use concise JSON or table snippets.
 * **Refactoring over back-compat.** Prefer refactoring to eliminate backwards compatibility needs; if impossible, specify the fallback strategy (idempotency, nullable defaults, versioning).
 
 Use the template in `<data_model_template>` when documenting each contract:
 
 <data_model_template>
-- Entity / contract: <name of payload, table, event, config block>
+- Entity / contract: <name of payload, file format, event, config block>
 - Shape: <concise JSON/table sketch highlighting new or changed fields>
 - Refactor strategy: <how you avoid back-compat; fallback if unavoidable>
 - Evidence: <path:line-range — schema or usage reference>
@@ -150,20 +150,20 @@ List derived values that influence storage/cleanup/cross-context state. Provide 
 
 > If a **filtered** view drives a **persistent** write/cleanup, call it out explicitly under Guards and propose a protection.
 
-### 7) Consistency, Transactions & Concurrency
+### 7) Consistency, Atomicity & Concurrency
 
-* Where transactions begin/end; what must be **atomic**; how partial failure rolls back.
+* What operations must be **atomic** (e.g., temp file + rename); how partial failure is handled.
 * Idempotency keys or de‑duplication where retried work is possible.
-* Ordering guarantees (eventual vs strong) and any locking/optimistic concurrency.
+* Ordering guarantees and any file locking/concurrency controls.
 
 Structure your answer with the template in `<consistency_template>`:
 
 <consistency_template>
-- Transaction scope: <where the unit of work starts/stops>
-- Atomic requirements: <writes that must succeed together or roll back>
+- Atomic requirements: <operations that must succeed atomically (e.g., file writes, renames)>
+- Failure handling: <temp file cleanup, rollback strategies>
 - Retry / idempotency: <keys, guards, replay handling>
-- Ordering / concurrency controls: <locks, version checks, queue ordering>
-- Evidence: <path:line-range — ORM/session usage or job orchestration>
+- Concurrency controls: <file locks, race condition handling>
+- Evidence: <path:line-range — file system operations or job orchestration>
 </consistency_template>
 
 ### 8) Errors & Edge Cases
@@ -249,14 +249,14 @@ For each API/service/CLI/job/state machine:
 * **Test hooks/fixtures** needed (factories, dependency injection, stable datasets).
 * **Gaps** you intentionally leave for later (if any) with rationale.
 
-Structure each surface’s coverage with the template in `<test_plan_template>`:
+Structure each surface's coverage with the template in `<test_plan_template>`:
 
 <test_plan_template>
 - Surface: <API/service/CLI/job/state machine name>
 - Scenarios:
   - Given <context>, When <action>, Then <outcome>
   - <add more scenarios as needed>
-- Fixtures / hooks: <factories, dataset prep, dependency injection tweaks>
+- Fixtures / hooks: <temp directories, mock subprocesses, dependency injection tweaks>
 - Gaps: <anything deferred + justification>
 - Evidence: <path:line-range — existing tests or helper utilities>
 </test_plan_template>

@@ -1,16 +1,15 @@
-# Development Guidelines - Electronics Inventory Backend
+# Development Guidelines - Pandoc Converter Backend
 
-This document defines the code architecture, patterns, and testing requirements for the Electronics Inventory project. Follow these guidelines to ensure consistency and maintainability.
+This document defines the code architecture, patterns, and testing requirements for the Pandoc Converter project. Follow these guidelines to ensure consistency and maintainability.
 
 ## Project Architecture
 
-This Flask backend implements a **hobby electronics parts inventory system** as described in `docs/product_brief.md`. The architecture follows a layered pattern with clear separation of concerns:
+This Flask backend implements a **Pandoc document converter** as described in `docs/product_brief.md`. The architecture follows a layered pattern with clear separation of concerns:
 
 ```
 app/
 ├── api/          # HTTP endpoints and request handling
 ├── services/     # Business logic layer
-├── models/       # SQLAlchemy database models
 ├── schemas/      # Pydantic request/response schemas
 └── utils/        # Shared utilities and error handling
 ```
@@ -18,9 +17,9 @@ app/
 ## Sandbox Environment
 
 - Backend and frontend worktrees are bind-mounted into `/work` inside the container.
-- Each repository’s `.git` directory is mapped read-only, so staging or committing must happen outside the sandbox.
+- Each repository's `.git` directory is mapped read-only, so staging or committing must happen outside the sandbox.
 - The container includes the standard project toolchain; request Dockerfile updates if more tooling is needed.
-- With Git safeguarded externally, no additional safety guardrails are enforced beyond the project’s own guidelines.
+- With Git safeguarded externally, no additional safety guardrails are enforced beyond the project's own guidelines.
 
 ## Code Organization Patterns
 
@@ -29,7 +28,7 @@ app/
 API endpoints handle HTTP concerns only - no business logic.
 
 **Pattern:**
-- Each resource gets its own module (e.g., `parts.py`, `boxes.py`)
+- Each resource gets its own module (e.g., `convert.py`, `documents.py`)
 - Use Flask blueprints with URL prefixes
 - Validate requests with Pydantic schemas via `@api.validate`
 - Delegate all business logic to service classes
@@ -38,65 +37,59 @@ API endpoints handle HTTP concerns only - no business logic.
 
 **Example structure:**
 ```python
-@parts_bp.route("", methods=["POST"])
-@api.validate(json=PartCreateSchema, resp=SpectreeResponse(HTTP_201=PartResponseSchema))
+@convert_bp.route("", methods=["POST"])
+@api.validate(json=ConvertRequestSchema, resp=SpectreeResponse(HTTP_200=ConvertResponseSchema))
 @handle_api_errors
 @inject
-def create_part(part_service=Provide[ServiceContainer.part_service]):
-    data = PartCreateSchema.model_validate(request.get_json())
-    part = part_service.create_part(**data.model_dump())
-    return PartResponseSchema.model_validate(part).model_dump(), 201
+def convert(conversion_service=Provide[ServiceContainer.conversion_service]):
+    data = ConvertRequestSchema.model_validate(request.get_json())
+    result = conversion_service.convert(**data.model_dump())
+    return ConvertResponseSchema.model_validate(result).model_dump(), 200
 ```
 
 ### 2. Service Layer (`app/services/`)
 
-Services contain all business logic and database operations using instance-based dependency injection.
+Services contain all business logic and file system operations using instance-based dependency injection.
 
 **Requirements:**
-- Services are instance-based classes. Inherit from `BaseService` when a database session is required; use a simple class when no database access is needed.
-- For services inheriting `BaseService`, inject the database session via the constructor (stored as `self.db`).
-- Return SQLAlchemy model instances, not dicts
+- Services are instance-based classes
+- Return Python objects or file paths, not dicts (unless the result is truly a dict)
 - Raise typed exceptions (`RecordNotFoundException`, `InvalidOperationException`)
 - No HTTP-specific code (no Flask imports)
 - Services can depend on other services via dependency injection
+- Handle subprocess calls (e.g., Pandoc) with proper error handling and timeouts
 
 **Example pattern:**
 ```python
-class PartService(BaseService):
-    def create_part(self, description: str, **kwargs) -> Part:
+class ConversionService:
+    def __init__(self, metrics_service: MetricsService):
+        self.metrics_service = metrics_service
+
+    def convert(self, input_path: str, output_format: str) -> str:
         # Validation and business logic here
-        part = Part(description=description, **kwargs)
-        self.db.add(part)
-        self.db.flush()  # Get ID immediately if needed
-        return part
+        start = time.perf_counter()
+
+        try:
+            output_path = self._run_pandoc(input_path, output_format)
+            duration = time.perf_counter() - start
+            self.metrics_service.record_conversion_duration(output_format, duration)
+            return output_path
+        except subprocess.CalledProcessError as e:
+            raise InvalidOperationException(f"Pandoc conversion failed: {e.stderr}")
 ```
 
-### 3. Model Layer (`app/models/`)
-
-SQLAlchemy models represent database entities.
-
-**Requirements:**
-- One file per model (e.g., `part.py`, `box.py`)
-- Use typed annotations with `Mapped[Type]`
-- Include relationships with proper lazy loading
-- Add `__repr__` methods for debugging
-- Use proper cascade settings for relationships
-- Include timestamps (`created_at`, `updated_at`) where appropriate
-- Follow the numbering scheme for schema migration files
-
-### 4. Schema Layer (`app/schemas/`)
+### 3. Schema Layer (`app/schemas/`)
 
 Pydantic schemas for request/response validation.
 
 **Naming conventions:**
-- `*CreateSchema` - Creating new resources
-- `*UpdateSchema` - Updating existing resources  
-- `*ResponseSchema` - Full API responses with relationships
+- `*RequestSchema` - Request payloads
+- `*ResponseSchema` - Full API responses
 - `*ListSchema` - Lightweight listings
 
 **Requirements:**
 - Use `Field()` with descriptions and examples
-- Set `model_config = ConfigDict(from_attributes=True)` for ORM integration
+- Set `model_config = ConfigDict(from_attributes=True)` when building from objects
 - Use `@computed_field` for calculated properties
 - Include proper type hints and optional fields
 
@@ -105,15 +98,14 @@ Pydantic schemas for request/response validation.
 ### New Features
 When implementing new features:
 
-1. **Models first** - Create SQLAlchemy model in `app/models/`
-2. **Services** - Business logic in `app/services/` 
-3. **Schemas** - Request/response validation in `app/schemas/`
-4. **API endpoints** - HTTP layer in `app/api/`
-5. **Database migration** - Alembic migration in `alembic/versions/`
+1. **Services** - Business logic in `app/services/`
+2. **Schemas** - Request/response validation in `app/schemas/`
+3. **API endpoints** - HTTP layer in `app/api/`
 
 ### Utilities
 - Error handling: `app/utils/error_handling.py`
-- Shared validation: `app/utils/` 
+- File system helpers: `app/utils/filesystem.py`
+- Subprocess helpers: `app/utils/subprocess.py`
 - Configuration: `app/config.py`
 
 ## Testing Requirements (Definition of Done)
@@ -128,29 +120,32 @@ When implementing new features:
 ### Service Testing
 **Required test coverage for services:**
 - ✅ All public methods
-- ✅ Success paths with various input combinations  
+- ✅ Success paths with various input combinations
 - ✅ Error conditions and exception handling
 - ✅ Edge cases (empty data, boundary conditions)
-- ✅ Database constraints and validation
+- ✅ Subprocess failures and timeout scenarios
 
 **Example service test structure:**
 ```python
-class TestPartService:
-    def test_create_part_minimal(self, app: Flask, session: Session, container: ServiceContainer):
+class TestConversionService:
+    def test_convert_markdown_to_epub(self, app: Flask, container: ServiceContainer, tmp_path: Path):
         # Get service instance from container
-        service = container.part_service()
-        # Test creating with minimum required fields
-        
-    def test_create_part_full_data(self, app: Flask, session: Session, container: ServiceContainer):
-        # Get service instance from container
-        service = container.part_service()
-        # Test creating with all fields populated
-        
-    def test_get_part_nonexistent(self, app: Flask, session: Session, container: ServiceContainer):
+        service = container.conversion_service()
+        input_file = tmp_path / "test.md"
+        input_file.write_text("# Hello World")
+
+        result = service.convert(str(input_file), "epub")
+        assert Path(result).exists()
+        assert result.endswith(".epub")
+
+    def test_convert_invalid_format(self, app: Flask, container: ServiceContainer, tmp_path: Path):
         # Test error handling
-        service = container.part_service()
-        with pytest.raises(RecordNotFoundException):
-            service.get_part("INVALID")
+        service = container.conversion_service()
+        input_file = tmp_path / "test.txt"
+        input_file.write_text("test")
+
+        with pytest.raises(InvalidOperationException):
+            service.convert(str(input_file), "invalid_format")
 ```
 
 ### API Testing
@@ -161,13 +156,14 @@ class TestPartService:
 - ✅ HTTP status codes
 - ✅ Error responses
 
-### Database Testing
-- ✅ Model constraints and relationships
-- ✅ Cascade behavior
-- ✅ Data integrity
+### File System Testing
+- ✅ Temp file cleanup (verify temp files are removed after operations)
+- ✅ Output directory operations (verify files are written to correct location)
+- ✅ Trash folder operations (verify soft-delete and undo mechanics)
+- ✅ Filename conflict resolution (verify Windows-style unique naming)
 
 ### Readability Comments
-- Add short “guidepost” comments in non-trivial functions to outline the flow or highlight invariants.
+- Add short "guidepost" comments in non-trivial functions to outline the flow or highlight invariants.
 - Keep existing explanatory comments unless they are clearly wrong; prefer updating over deleting.
 - Focus on intent-level commentary (why/what) rather than narrating obvious statements (how).
 
@@ -194,7 +190,7 @@ poetry run pytest          # Full test suite
   start = time.time()
   do_work()
   duration = time.time() - start
-  
+
   # CORRECT - perf_counter() is monotonic and precise
   start = time.perf_counter()
   do_work()
@@ -209,36 +205,102 @@ poetry run pytest          # Full test suite
 - **Avoid defensive try/catch blocks** that silently continue on errors
 - If an operation fails, the user should know about it immediately
 
-## Database Patterns
+## File System Patterns
 
-### Relationships
-- Use `lazy="selectin"` for commonly accessed relationships
-- Set proper cascade options: `cascade="all, delete-orphan"` for owned entities
-- Use foreign key constraints
+### Atomic File Writes
+- Use temp file + atomic rename pattern to avoid partial writes
+- Write to temp file, then use `os.replace()` for atomic rename
+- Example:
+  ```python
+  temp_path = output_dir / f".tmp_{uuid.uuid4()}"
+  temp_path.write_bytes(data)
+  final_path = output_dir / filename
+  os.replace(temp_path, final_path)  # Atomic on POSIX systems
+  ```
 
-### Queries
-- Build queries with `select()` statements
-- Use `scalar_one_or_none()` for single results that may not exist
-- Use `scalars().all()` for multiple results
-- Always handle the case where records don't exist
+### Temp File Cleanup
+- Always clean up temporary files, even on error paths
+- Use context managers or try/finally blocks
+- Example:
+  ```python
+  temp_file = None
+  try:
+      temp_file = tempfile.NamedTemporaryFile(delete=False)
+      # Use temp_file...
+  finally:
+      if temp_file and Path(temp_file.name).exists():
+          Path(temp_file.name).unlink()
+  ```
 
-### Enumerations
-- Model domain enums in SQLAlchemy with `native_enum=False` (or explicit check constraints) so they are stored as text in the database.
-- **Do not create PostgreSQL native ENUM types.** They make migrations and reset workflows brittle; prefer plain string columns with constrained values instead.
+### Filename Sanitization
+- **CRITICAL**: Sanitize all user-provided filenames to prevent path traversal
+- Strip directory components, reject ".." segments, reject absolute paths
+- Only use the basename of any user input
+- Example:
+  ```python
+  def sanitize_filename(filename: str) -> str:
+      # Get basename only (strip paths)
+      base = os.path.basename(filename)
+      # Reject dangerous patterns
+      if ".." in base or base.startswith("/"):
+          raise InvalidOperationException("Invalid filename")
+      return base
+  ```
 
-## S3 Storage Consistency
+### Windows-Style Unique Naming
+- If a filename already exists, append (1), (2), etc. before the extension
+- Example: `document.epub` → `document (1).epub` → `document (2).epub`
+- Implement as a helper function in `app/utils/filesystem.py`
 
-- Persist attachment rows (and cover updates) before hitting S3. Flush the session, then perform uploads so a failure rolls the transaction back instead of leaving orphaned blobs.
-- On deletes, remove the row, handle cover reassignment, flush, then attempt S3 deletion. Log and swallow storage errors because S3 cleanup is best-effort.
-- When copying attachments, create and flush the cloned row first, then copy the object in S3 and surface any failure as an `InvalidOperationException`.
+### File Sorting by Modification Time
+- Use `os.path.getmtime()` to get file modification timestamps
+- Sort descending (newest first) for document listings
+- Set mtime at file creation time to represent document generation moment
+
+## Subprocess Patterns
+
+### Pandoc Invocation
+- **CRITICAL**: Never use `shell=True` - always pass arguments as a list
+- Use `subprocess.run()` with `check=True` and `capture_output=True`
+- Set reasonable timeouts to prevent hanging conversions
+- Example:
+  ```python
+  result = subprocess.run(
+      ["pandoc", input_path, "-o", output_path, "--pdf-engine=xelatex"],
+      check=True,
+      capture_output=True,
+      text=True,
+      timeout=60  # 60 second timeout
+  )
+  ```
+
+### Error Handling
+- Catch `subprocess.CalledProcessError` for Pandoc failures
+- Include stderr output in error messages for debugging
+- Catch `subprocess.TimeoutExpired` for hung conversions
+- Clean up temp files even when subprocess fails
+
+### Type Detection with libmagic
+- Use `python-magic` library for file type detection
+- Detect type for extensionless files before conversion
+- Example:
+  ```python
+  import magic
+
+  mime = magic.from_file(file_path, mime=True)
+  if mime == "text/html":
+      input_format = "html"
+  elif mime == "text/markdown":
+      input_format = "markdown"
+  ```
 
 ## Development Workflow
 
 1. **Plan** - Understand requirements from `docs/product_brief.md`
-2. **Model** - Design database schema and relationships
-3. **Service** - Implement business logic with comprehensive error handling
-4. **Test services** - Write thorough service tests first
-5. **API** - Create HTTP endpoints that delegate to services  
+2. **Service** - Implement business logic with comprehensive error handling
+3. **Test services** - Write thorough service tests first
+4. **Schemas** - Define request/response validation schemas
+5. **API** - Create HTTP endpoints that delegate to services
 6. **Test APIs** - Validate HTTP behavior and response formats
 7. **Lint/Type check** - Ensure code quality standards
 8. **Integration test** - Verify end-to-end functionality
@@ -247,11 +309,12 @@ poetry run pytest          # Full test suite
 
 Reference `docs/product_brief.md` for domain understanding:
 
-- **Parts** have unique 4-character IDs and live in **Locations** within numbered **Boxes**
-- **Inventory tracking** with quantity history
-- **Projects** plan builds and track part requirements
-- **Smart organization** suggests optimal part placement
-- **Search** across all part attributes and documentation
+- **Inputs**: Upload files, paste clipboard content (text/HTML/images), or type in editor
+- **Outputs**: ePub or PDF documents generated via Pandoc
+- **Type detection**: Automatic format detection using libmagic
+- **File storage**: Single OUTPUT_DIR with Windows-style unique naming
+- **Deletion with undo**: 60-second recovery window via trash folder
+- **Sorting**: Documents sorted by modification time (newest first)
 
 ## Prometheus Metrics Infrastructure
 
@@ -260,7 +323,7 @@ The application includes a comprehensive Prometheus metrics system for operation
 ### Available Metrics Infrastructure
 - **MetricsService** (`app/services/metrics_service.py`) - Central service for managing all metrics
 - **`/metrics` endpoint** - Prometheus scraping endpoint via `app/api/metrics.py`
-- **Background metric updates** - Automatic collection of inventory and system metrics
+- **Background metric updates** - Automatic collection of conversion and system metrics
 
 ### Using Metrics in New Features
 When implementing features that need operational visibility:
@@ -268,37 +331,38 @@ When implementing features that need operational visibility:
 1. **Add metrics to MetricsService** - Define new Prometheus metrics (Gauges, Counters, Histograms)
 2. **Update metrics in business logic** - Call `metrics_service` methods when events occur
 3. **Use appropriate metric types**:
-   - `Gauge` - Current state values (active connections, queue depth)
-   - `Counter` - Cumulative totals (requests processed, errors)
-   - `Histogram` - Duration measurements (request latency, processing time)
+   - `Gauge` - Current state values (active conversions, document count)
+   - `Counter` - Cumulative totals (conversions completed, errors)
+   - `Histogram` - Duration measurements (conversion latency, Pandoc execution time)
 
 **Example pattern:**
 ```python
 # In service method
-self.metrics_service.record_operation_duration("operation_name", duration)
-self.metrics_service.increment_counter("operation_total", labels={"status": "success"})
+start = time.perf_counter()
+# Do conversion...
+duration = time.perf_counter() - start
+self.metrics_service.record_conversion_duration(output_format, duration)
+self.metrics_service.increment_counter("conversions_total", labels={"format": output_format, "status": "success"})
 ```
 
-**Existing metrics include:**
-- Inventory statistics (parts count, quantities, categories)
-- Storage utilization (box usage percentages)
-- Activity tracking (quantity changes, recent activity)
-- AI analysis metrics (requests, tokens, costs, duration)
+**Expected metrics include:**
+- Conversion statistics (total conversions, success/failure rates by format)
+- Document storage (total documents, storage size, trash count)
+- Performance tracking (conversion duration, Pandoc execution time)
 - System metrics (HTTP requests, response times, exceptions)
 
 ## Dependencies
 
 - **Flask** - Web framework
-- **SQLAlchemy** - ORM and database abstraction
-- **Pydantic** - Request/response validation 
-- **Alembic** - Database migrations
+- **Pydantic** - Request/response validation
 - **SpectTree** - OpenAPI documentation generation
-- **PostgreSQL** - Primary database
+- **python-magic** - File type detection via libmagic
 - **pytest** - Testing framework
 - **dependency-injector** - Dependency injection container
 - **prometheus-flask-exporter** - Prometheus metrics integration
+- **External tools**: Pandoc 3.x, XeLaTeX (TeX Live), libmagic
 
-Focus on creating well-tested, maintainable code that follows these established patterns. The goal is a robust parts inventory system that stays organized and scales with your electronics hobby.
+Focus on creating well-tested, maintainable code that follows these established patterns. The goal is a reliable document conversion service that handles edge cases gracefully and provides excellent observability.
 
 ## Dependency Injection
 
@@ -308,15 +372,18 @@ The project uses `dependency-injector` to manage service dependencies through a 
 
 ```python
 class ServiceContainer(containers.DeclarativeContainer):
-    # Database session provider
-    db_session = providers.Dependency(instance_of=Session)
-    
+    # Configuration providers
+    config = providers.Configuration()
+
     # Service providers
-    part_service = providers.Factory(PartService, db=db_session)
-    inventory_service = providers.Factory(
-        InventoryService, 
-        db=db_session,
-        part_service=part_service  # Service dependency
+    metrics_service = providers.Singleton(MetricsService)
+    conversion_service = providers.Factory(
+        ConversionService,
+        metrics_service=metrics_service
+    )
+    document_service = providers.Factory(
+        DocumentService,
+        metrics_service=metrics_service
     )
 ```
 
@@ -325,33 +392,9 @@ class ServiceContainer(containers.DeclarativeContainer):
 Services that depend on other services receive them via constructor injection:
 
 ```python
-class InventoryService(BaseService):
-    def __init__(self, db: Session, part_service: PartService):
-        super().__init__(db)
-        self.part_service = part_service
-```
-
-Only use BaseService for factory services that use the database. Singletons need to implement the following pattern when they need database access:
-
-```python
-# db_session() returns a context local session (new if this is the first
-# call in the context).
-session = self.container.db_session()
-
-try:
-    # Do something with the session...
-
-    session.commit()
-
-except Exception:
-    # Rollback the session on exception.
-    session.rollback()
-    raise
-
-finally:
-    # Important: reset the session in a finally block. This ensures that
-    # the next call to container.db_session() creates a fresh session.
-    self.container.db_session.reset()
+class ConversionService:
+    def __init__(self, metrics_service: MetricsService):
+        self.metrics_service = metrics_service
 ```
 
 ### API Injection
@@ -363,9 +406,9 @@ from dependency_injector.wiring import Provide, inject
 from app.services.container import ServiceContainer
 
 @inject
-def create_part(part_service=Provide[ServiceContainer.part_service]):
+def convert(conversion_service=Provide[ServiceContainer.conversion_service]):
     # Use injected service instance
-    return part_service.create_part(...)
+    return conversion_service.convert(...)
 ```
 
 ### Container Wiring
@@ -376,19 +419,18 @@ The service container is wired to API modules in the application factory (`app/_
 # Initialize service container
 container = ServiceContainer()
 container.wire(modules=[
-    'app.api.parts', 'app.api.boxes', 'app.api.inventory', 
-    'app.api.types', 'app.api.testing'
+    'app.api.convert', 'app.api.documents', 'app.api.metrics'
 ])
 ```
 
 ## Graceful Shutdown Integration
 
-Services with background threads or long-running operations must integrate with the graceful shutdown coordinator to ensure clean shutdowns during Kubernetes deployments.
+Services with background threads or long-running operations must integrate with the graceful shutdown coordinator to ensure clean shutdowns.
 
 ### When to Integrate
 
 Services need shutdown integration if they:
-- Run background threads (cleanup, metrics updates, etc.)
+- Run background threads (trash cleanup, temp file cleanup, metrics updates)
 - Have long-running operations that should complete before shutdown
 - Need to stop accepting new requests during shutdown
 
@@ -406,19 +448,19 @@ def __init__(self, shutdown_coordinator: ShutdownCoordinatorProtocol, ...):
 1. **Lifetime notifications** (immediate, non-blocking):
    ```python
    shutdown_coordinator.register_lifetime_notification(self._on_lifetime_event)
-   
+
    def _on_lifetime_event(self, event: LifetimeEvent) -> None:
        match event:
            case LifetimeEvent.PREPARE_SHUTDOWN:
                # Stop accepting new work, set shutdown flags
-           case LifetimeEvent.SHUTDOWN: 
+           case LifetimeEvent.SHUTDOWN:
                # Final cleanup
    ```
 
 2. **Shutdown waiters** (block shutdown until complete):
    ```python
    shutdown_coordinator.register_shutdown_waiter("ServiceName", self._wait_for_completion)
-   
+
    def _wait_for_completion(self, timeout: float) -> bool:
        # Wait for operations to complete within timeout
        # Return True if ready, False if timeout
@@ -426,88 +468,15 @@ def __init__(self, shutdown_coordinator: ShutdownCoordinatorProtocol, ...):
 
 ### Examples
 
-- **TaskService**: Uses both notification (stop accepting tasks) and waiter (wait for task completion)
+- **TrashCleanupService**: Uses both notification (stop background thread) and waiter (finish current cleanup cycle)
 - **MetricsService**: Uses only notification (stop background thread, record shutdown metrics)
-- **TempFileManager**: Uses only notification (stop cleanup thread)
+- **TempFileManager**: Uses only notification (stop cleanup thread, final cleanup pass)
 
 ### Testing
 
 - Use `StubShutdownCoordinator` for unit tests (dependency injection only)
 - Use `TestShutdownCoordinator` for integration tests (simulates shutdown behavior)
 - Both available in `tests.testing_utils`
-
-## Test Data Management
-
-**IMPORTANT**: The project includes a comprehensive fixed test dataset that must be kept up to date with any schema or business logic changes.
-
-### Loading Test Data
-Use the CLI to recreate the database with a consistent, realistic development dataset:
-
-```bash
-# Recreate database and load fixed test dataset
-poetry run python -m app.cli load-test-data --yes-i-am-sure
-```
-
-This command:
-1. Drops all tables and recreates the database schema (like `upgrade-db --recreate`)
-2. Loads fixed test data from JSON files in `app/data/test_data/`
-3. Creates 10 boxes with realistic electronics organization
-4. Loads ~50 realistic electronics parts with proper relationships
-
-### Dataset Maintenance Requirements
-
-**When making schema changes:**
-1. Update the JSON files in `app/data/test_data/` to reflect new fields or relationships
-2. Ensure test data exercises new constraints and validations
-3. Test `load-test-data` command after migrations to verify compatibility
-4. Add new realistic data examples for any new entity types or attributes
-
-**When adding business logic:**
-1. Update test data JSON files to include edge cases for new functionality
-2. Ensure fixed data creates realistic scenarios for testing new features
-3. Verify that all JSON data maintains referential integrity
-
-**The fixed test dataset should always:**
-- Reflect realistic electronics inventory scenarios with proper part organization
-- Exercise all database constraints and relationships
-- Provide diverse, predictable data for comprehensive testing
-- Include edge cases (empty locations, various quantities, different part types)
-- Be consistent and reproducible across all development environments
-
-**Test Data Files Location**: `app/data/test_data/`
-- `boxes.json` - Storage box configurations  
-- `parts.json` - Realistic electronics parts data
-- `part_locations.json` - Part distribution across storage locations
-- `quantity_history.json` - Historical stock changes
-
-**Note**: Electronics part categories are loaded from `app/data/setup/types.txt` during database initialization, not from test data files.
-
-## Database Initialization & Type Sync
-
-The system automatically syncs electronics part types from `app/data/setup/types.txt` during database upgrades. This ensures all environments have consistent type definitions without manual intervention.
-
-### Production Database Setup
-For a new production database:
-```bash
-# Creates database schema AND automatically loads all 99 predefined types
-poetry run python -m app.cli upgrade-db
-```
-
-### Schema Updates  
-For subsequent migrations:
-```bash
-# Applies new migrations AND syncs any new types from setup file
-poetry run python -m app.cli upgrade-db
-```
-
-### Development Workflow
-For development with test data:
-```bash  
-# Loads schema, syncs types from setup file, and loads realistic test data
-poetry run python -m app.cli load-test-data --yes-i-am-sure
-```
-
-The type sync is fully **idempotent** - running multiple times will only add missing types, never create duplicates.
 
 ## Command Templates
 

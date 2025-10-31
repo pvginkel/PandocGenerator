@@ -36,13 +36,13 @@ Your core responsibility is to perform thorough plan reviews following the proje
 ## Backend-Specific Review Focus
 
 When reviewing backend plans, pay special attention to:
-- **Architecture Alignment**: Does the plan respect the layered architecture (API → Service → Model)?
-- **Data Model**: Are SQLAlchemy relationships, constraints, and migrations properly considered?
-- **Service Design**: Is business logic properly encapsulated? Are transaction boundaries clear?
+- **Architecture Alignment**: Does the plan respect the layered architecture (API → Service)?
+- **File System Safety**: Are temp file cleanup, atomic writes, and filename sanitization properly considered?
+- **Service Design**: Is business logic properly encapsulated? Are subprocess operations handled safely?
 - **API Design**: Are request/response schemas well-defined? Is validation appropriate?
-- **Testing Strategy**: Are both service tests and API tests planned? Are fixtures identified?
-- **Error Handling**: Are error conditions and typed exceptions considered?
-- **Database Concerns**: Are migrations, test data updates, and session management addressed?
+- **Testing Strategy**: Are both service tests and API tests planned? Are fixtures identified (temp directories, mock subprocesses)?
+- **Error Handling**: Are error conditions and typed exceptions considered? Are subprocess failures handled?
+- **Subprocess Integration**: Is Pandoc invocation safe (no shell=True)? Are timeouts and error capture planned?
 - **Observability**: Are metrics, logging, and shutdown coordination considered where needed?
 - **Dependencies**: Is service injection and container wiring properly planned?
 

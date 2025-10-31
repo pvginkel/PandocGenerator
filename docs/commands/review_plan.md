@@ -8,7 +8,7 @@
 * `@docs/commands/plan_feature.md`
 * `@docs/product_brief.md`
 * `@AGENTS.md`
-* Electronics Inventory Backend Development Guidelines (this doc set)
+* Pandoc Converter Backend Development Guidelines (this doc set)
 * (optional) other docs the user links
 
 **Ignore**: minor implementation nits (imports, exact message text, small style, variable names). Assume a competent developer will handle those.
@@ -70,14 +70,14 @@ List unanswered questions, emphasizing the impact of each and the decision that 
 </open_question_template>
 
 ### 4) Deterministic Backend Coverage (new/changed behavior only)
-For each new or changed backend behavior, document the scenarios, observability, and persistence hooks that will validate it. Employ `<plan_coverage_template>` to note any gaps; missing elements should be escalated as **Major**.
+For each new or changed backend behavior, document the scenarios, observability, and file system operations that will validate it. Employ `<plan_coverage_template>` to note any gaps; missing elements should be escalated as **Major**.
 
 <plan_coverage_template>
 - Behavior: <API/service/CLI/background task>
 - Scenarios:
   - Given <context>, When <action>, Then <outcome> (`tests/path::test_name`)
 - Instrumentation: <metrics/logging/alerts expected>
-- Persistence hooks: <migrations/test data/DI wiring/storage updates>
+- File system operations: <temp file cleanup/output directory writes/trash operations/DI wiring>
 - Gaps: <missing element if any>
 - Evidence: <plan_path:lines or reference doc>
 </plan_coverage_template>
@@ -111,9 +111,9 @@ Document derived values that affect storage, cleanup, or cross-context state, pr
   - Evidence: <plan_path:lines or reference doc>
 </derived_value_template>
 
-*(Example: “Box occupancy percentage” derived from filtered `part_locations` drives storage cleanup; guard with transaction-level check to avoid orphaning.)*
+*(Example: "Windows-style unique filename" derived from OUTPUT_DIR scan drives file writes; guard with race condition check to avoid duplicates.)*
 
-> If an entry uses a **filtered** view to drive a **persistent** write/cleanup without guards, flag **Major** unless fully justified.
+> If an entry uses a **filtered** view to drive a **persistent** file operation/cleanup without guards, flag **Major** unless fully justified.
 
 ### 7) Risks & Mitigations (top 3)
 Summarize the top plan-level risks and expected mitigations, grounding each in cited evidence. Use `<risk_template>` for consistency.
@@ -133,18 +133,18 @@ State your confidence in the plan and the reasoning behind it, using `<confidenc
 
 ## Severity (keep it simple)
 
-* **Blocker:** Misalignment with product brief, schema/test data drift, or untestable/undefined core behavior → tends to `NO-GO`.
-* **Major:** Fit-with-codebase risks, missing coverage/migration/test data updates, ambiguous requirements affecting scope → often `GO-WITH-CONDITIONS`.
-* **Minor:** Clarifications that don’t block implementation.
+* **Blocker:** Misalignment with product brief, missing file system safety (temp cleanup, atomic writes), or untestable/undefined core behavior → tends to `NO-GO`.
+* **Major:** Fit-with-codebase risks, missing test coverage/file system validation, ambiguous requirements affecting scope → often `GO-WITH-CONDITIONS`.
+* **Minor:** Clarifications that don't block implementation.
 
 ---
 
 ## Review method (how to think)
 
-1. **Assume wrong until proven**: hunt for violations of layering (API vs. service), transaction safety, test coverage, data lifecycle, metrics, shutdown coordination.
+1. **Assume wrong until proven**: hunt for violations of layering (API vs. service), file system safety, test coverage, temp file cleanup, metrics, shutdown coordination.
 2. **Quote evidence**: every claim or closure needs file:line quotes from the plan (and refs). Flag when refs contradict plan assumptions.
-3. **Focus on invariants**: ensure filtering, batching, or async work doesn’t corrupt inventory state, leave hanging migrations, or orphan S3 blobs/test data.
-4. **Coverage is explicit**: if behavior is new/changed, require pytest scenarios, metrics instrumentation, and persistence hooks; reject “we’ll test later”.
+3. **Focus on invariants**: ensure filtering, batching, or async work doesn't corrupt file system state, orphan temp files, or leave files in inconsistent states.
+4. **Coverage is explicit**: if behavior is new/changed, require pytest scenarios, metrics instrumentation, and file system operation validation; reject "we'll test later".
 
 ## Final check
 All XML template demarcation tags have been removed and all XML tags inside template output has been replaced with an actual value.

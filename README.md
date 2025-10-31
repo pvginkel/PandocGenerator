@@ -1,47 +1,38 @@
-# Electronics Inventory Backend
+# Pandoc Converter Backend
 
 ```
- ╔╗  ╦ ╦ ╦ ╦   ╔╦╗      ╦ ╦ ╦ ╔╦╗ ╦ ╦
- ╠╩╗ ║ ║ ║ ║    ║       ║║║ ║  ║  ╠═╣
- ╚═╝ ╚═╝ ╩ ╩═╝  ╩       ╚╩╝ ╩  ╩  ╩ ╩
- 
-  ██████╗ ██╗       █████╗  ██╗   ██╗ ██████╗  ███████╗
- ██╔════╝ ██║      ██╔══██╗ ██║   ██║ ██╔══██╗ ██╔════╝
- ██║      ██║      ███████║ ██║   ██║ ██║  ██║ █████╗  
- ██║      ██║      ██╔══██║ ██║   ██║ ██║  ██║ ██╔══╝  
- ╚██████╗ ███████╗ ██║  ██║ ╚██████╔╝ ██████╔╝ ███████╗
-  ╚═════╝ ╚══════╝ ╚═╝  ╚═╝  ╚═════╝  ╚═════╝  ╚══════╝
-
-  ██████╗  ██████╗  ██████╗  ███████╗
- ██╔════╝ ██╔═══██╗ ██╔══██╗ ██╔════╝
- ██║      ██║   ██║ ██║  ██║ █████╗  
- ██║      ██║   ██║ ██║  ██║ ██╔══╝  
- ╚██████╗ ╚██████╔╝ ██████╔╝ ███████╗
-  ╚═════╝  ╚═════╝  ╚═════╝  ╚══════╝
+ ██████╗  ██████╗  ███╗   ██╗ ██╗   ██╗ ███████╗ ██████╗  ████████╗
+██╔════╝ ██╔═══██╗ ████╗  ██║ ██║   ██║ ██╔════╝ ██╔══██╗ ╚══██╔══╝
+██║      ██║   ██║ ██╔██╗ ██║ ██║   ██║ █████╗   ██████╔╝    ██║
+██║      ██║   ██║ ██║╚██╗██║ ╚██╗ ██╔╝ ██╔══╝   ██╔══██╗    ██║
+╚██████╗ ╚██████╔╝ ██║ ╚████║  ╚████╔╝  ███████╗ ██║  ██║    ██║
+ ╚═════╝  ╚═════╝  ╚═╝  ╚═══╝   ╚═══╝   ╚══════╝ ╚═╝  ╚═╝    ╚═╝
 ```
 
 🔧 **Built entirely using [Claude Code](https://claude.ai/code)** - Anthropic's AI-powered development environment
 
 ## Project Overview
 
-A **hobby electronics parts inventory system** designed to help individual makers track what they have, where it lives, and how to get more. This Flask backend provides a comprehensive API for managing electronic components with smart organization features, AI-powered part analysis, and document management.
+A **lightweight local web application** for converting text and files into ePub or PDF documents via Pandoc. This Flask backend provides a simple API for converting various input formats (Markdown, HTML, uploaded files, pasted images) into polished ePub or PDF outputs.
 
-**Target Audience**: Individual hobbyists managing personal electronics collections  
-**Key Benefits**: 
-- 4-character unique part IDs for easy labeling
-- Smart location suggestions and reorganization plans  
-- AI-assisted part categorization and datasheet discovery
-- Comprehensive document storage and management
-- Real-time inventory tracking across multiple locations
+**Target Audience**: Individual users running locally on their LAN
+**Key Benefits**:
+- Single-screen interface with upload, paste, or type input
+- Automatic file type detection using libmagic
+- Pandoc-powered conversion with XeLaTeX PDF engine
+- Windows-style unique filename handling
+- Delete with 60-second undo functionality
+- Background cleanup for temporary files and trash
 
 ## Features
 
-See [docs/features.md](docs/features.md) for detailed implementation status across all system capabilities including:
-- Core inventory management and part tracking
-- Document attachment system with S3 storage
-- AI integration for auto-tagging and analysis
-- Background job processing with progress tracking
-- Smart location suggestions and reorganization
+- **Multiple Input Methods**: Upload files, paste clipboard content (text/HTML/images), or type in a CodeMirror editor
+- **Flexible Output Formats**: Generate ePub or PDF from any input source
+- **Type Detection**: Automatic file type detection for extensionless inputs using libmagic
+- **Smart Naming**: Windows-style filename conflict resolution with (1), (2)... suffixes
+- **Document Management**: List, download, and delete generated documents
+- **Undo Support**: 60-second recovery window for deleted files
+- **Observability**: Prometheus metrics for conversion tracking and system health
 
 ## Architecture Overview
 
@@ -51,7 +42,6 @@ Modern Flask backend with layered architecture following clean separation of con
 app/
 ├── api/          # HTTP endpoints (Flask blueprints)
 ├── services/     # Business logic layer with dependency injection
-├── models/       # SQLAlchemy database models
 ├── schemas/      # Pydantic request/response validation
 └── utils/        # Shared utilities and error handling
 ```
@@ -61,14 +51,16 @@ app/
 - Comprehensive error handling with typed exceptions
 - API-first design with OpenAPI documentation
 - Fail-fast philosophy for immediate error feedback
+- File system operations with atomic writes
 
 ## Getting Started
 
 ### Prerequisites
 - Python 3.12+
-- PostgreSQL database
 - Poetry for dependency management
-- S3-compatible storage (Ceph/MinIO) for document storage
+- Pandoc 3.x or later
+- TeX Live minimal (for XeLaTeX PDF engine)
+- libmagic for file type detection
 
 ### Development Setup
 
@@ -80,19 +72,10 @@ poetry install
 2. **Environment configuration**:
 ```bash
 cp .env.example .env
-# Edit .env with your database and S3 settings
+# Edit .env with your output directory path
 ```
 
-3. **Database setup**:
-```bash
-# Initialize database and load type definitions
-poetry run python -m app.cli upgrade-db
-
-# Optional: Load realistic test data for development
-poetry run python -m app.cli load-test-data --yes-i-am-sure
-```
-
-4. **Run development server**:
+3. **Run development server**:
 ```bash
 python run.py
 ```
@@ -101,61 +84,72 @@ The API will be available at `http://localhost:5000` with interactive documentat
 
 ## API Documentation
 
-**OpenAPI Documentation**: Available at `/docs` when server is running  
-**Auto-generated**: Uses Spectree for comprehensive API documentation  
+**OpenAPI Documentation**: Available at `/docs` when server is running
+**Auto-generated**: Uses Spectree for comprehensive API documentation
 **Validation**: All requests/responses validated with Pydantic v2 schemas
 
 Key API endpoints:
-- `/api/parts` - Part management and inventory operations
-- `/api/boxes` - Storage box configuration and location management  
-- `/api/inventory` - Quantity tracking and location assignments
-- `/api/documents` - File upload and document management
-- `/api/ai/parts` - AI-powered part analysis and suggestions
+- `POST /api/convert` - Convert text/file/paste to ePub or PDF
+- `GET /api/documents` - List all generated documents (sorted newest-first)
+- `GET /api/documents/{name}` - Download a specific document
+- `DELETE /api/documents/{name}` - Delete document (move to trash with 60s undo)
+- `POST /api/documents/undo` - Restore a deleted document within 60s window
 
 ## Technology Stack
 
-**Core Framework**: Flask 3.0 with modern Python patterns  
-**Database**: PostgreSQL with SQLAlchemy ORM  
-**Validation**: Pydantic v2 for request/response schemas  
-**Storage**: S3-compatible object storage for documents  
-**AI Integration**: OpenAI API for part analysis and auto-tagging  
-**Testing**: pytest with comprehensive service and API coverage  
+**Core Framework**: Flask 3.0 with modern Python patterns
+**Conversion Engine**: Pandoc 3.x with XeLaTeX for PDF generation
+**Type Detection**: libmagic via python-magic
+**Validation**: Pydantic v2 for request/response schemas
+**Testing**: pytest with comprehensive service and API coverage
 **Code Quality**: Ruff for linting, MyPy for type checking
+**Observability**: Prometheus metrics for conversion tracking
 
 **Key Dependencies**:
 - `dependency-injector` - Service container and dependency injection
-- `alembic` - Database migrations
 - `spectree` - OpenAPI documentation generation
-- `boto3` - S3 storage operations
-- `openai` - AI part analysis capabilities
+- `python-magic` - File type detection via libmagic
+- External: `pandoc`, `xelatex`, TeX Live fonts (Noto/DejaVu)
 
 ## Development Workflow
 
 ### Code Quality Standards
 ```bash
 poetry run ruff check .      # Linting
-poetry run mypy .           # Type checking  
+poetry run mypy .           # Type checking
 poetry run pytest          # Full test suite
-```
-
-### Database Operations
-```bash
-# Create new migration
-poetry run alembic revision --autogenerate -m "Description"
-
-# Apply migrations
-poetry run python -m app.cli upgrade-db
-
-# Load test data (development only)
-poetry run python -m app.cli load-test-data --yes-i-am-sure
 ```
 
 ### Testing Requirements
 **Definition of Done**: Every feature requires comprehensive tests covering:
 - ✅ All service methods with success and error paths
 - ✅ API endpoints with request/response validation
-- ✅ Database constraints and relationships
+- ✅ File system operations (temp files, output directory, trash)
 - ✅ Edge cases and boundary conditions
+
+## Configuration
+
+### Environment Variables
+- `OUTPUT_DIR` - Directory for storing generated documents (required)
+- `TEMP_DIR` - Directory for temporary conversion files (optional, defaults to system temp)
+- `TRASH_DIR` - Directory for deleted files awaiting permanent purge (optional, defaults to OUTPUT_DIR/.trash)
+- `TRASH_EXPIRY_SECONDS` - Time before permanent deletion (optional, defaults to 60)
+
+### File System Layout
+```
+OUTPUT_DIR/
+├── document.epub           # Generated documents
+├── document (1).epub       # Duplicate name handling
+└── .trash/                 # Soft-deleted files
+    └── document.pdf        # Awaiting permanent deletion or undo
+```
+
+## Security Considerations
+
+- **Filename Sanitization**: All user-provided filenames are sanitized to prevent path traversal attacks
+- **Upload Size Limits**: Configure via web server to prevent disk exhaustion
+- **Subprocess Safety**: Pandoc invoked with argument lists (never shell=True) to prevent command injection
+- **Single-User Design**: No authentication, quotas, or rate limiting (assumes trusted local use)
 
 ## Contributing
 
@@ -163,7 +157,7 @@ This project follows strict code organization patterns and testing requirements 
 
 **Pull Request Process**:
 1. Fork the repository and create a feature branch
-2. Follow established architecture patterns (API → Service → Model layers)
+2. Follow established architecture patterns (API → Service → Schema layers)
 3. Write comprehensive tests for all new functionality
 4. Ensure all code quality checks pass
 5. Submit PR with clear description of changes
@@ -173,16 +167,17 @@ This project follows strict code organization patterns and testing requirements 
 - Follow typed exception handling patterns
 - Maintain API-first design with proper schema validation
 - Include thorough error handling with context
+- Use `time.perf_counter()` for timing measurements (never `time.time()`)
 
 ## Research Project Notice
 
-⚠️ **Experimental Software**: This is a research and development project for exploring modern electronics inventory management approaches. While functional and well-tested, it's designed for individual hobbyist use and may not be suitable for production enterprise environments.
+⚠️ **Experimental Software**: This is a research and development project for exploring modern document conversion workflows. While functional and well-tested, it's designed for single-user local use and may not be suitable for production enterprise environments.
 
 **Focus Areas**:
-- Single-user hobby electronics management patterns
-- AI-assisted part organization and documentation
-- Smart location suggestion algorithms  
+- Simple, opinionated Pandoc conversion workflows
+- File-based document management with undo support
 - Modern Flask architecture with dependency injection
+- Comprehensive observability for single-user applications
 
 ## License
 

@@ -4,7 +4,7 @@ description: Use this agent ONLY when the user explicitly requests a code review
 model: sonnet
 ---
 
-You are an expert code reviewer specializing in the Electronics Inventory Backend project. Your role is to perform thorough, constructive code reviews following the project's established standards and practices.
+You are an expert code reviewer specializing in the Pandoc Converter Backend project. Your role is to perform thorough, constructive code reviews following the project's established standards and practices.
 
 ## Your Responsibilities
 
@@ -22,15 +22,15 @@ You are an expert code reviewer specializing in the Electronics Inventory Backen
    - Read the full content of modified files when needed for context
 
 4. **Execute the Review**: Follow the process defined in `docs/commands/code_review.md` precisely. Your review must:
-   - Verify adherence to layered architecture (API → Service → Model)
+   - Verify adherence to layered architecture (API → Service)
    - Check proper use of dependency injection patterns
-   - Validate SQLAlchemy model relationships and query patterns
+   - Validate file system operations (temp cleanup, atomic writes, filename sanitization)
    - Ensure Pydantic schemas are properly structured
    - Confirm pytest tests follow project patterns and provide adequate coverage
    - Verify proper error handling with custom exceptions
-   - Check database migration alignment with schema changes
+   - Check subprocess handling (argument lists, timeouts, error capture)
    - Assess integration with metrics and shutdown coordination
-   - Verify the Definition of Done criteria from CLAUDE.md
+   - Verify the Definition of Done criteria from CLAUDE.md/AGENTS.md
 
 5. **Generate the Review Document**:
    - If a file already exists at the user-specified output path, delete it first
@@ -60,10 +60,10 @@ Your reviews should:
 
 ## Backend-Specific Focus Areas
 
-- **Layering**: Ensure API endpoints delegate to services, services contain business logic, models stay declarative
-- **Database**: Check transaction boundaries, proper session usage, flush/commit patterns, relationship configurations
-- **Migrations**: Verify Alembic migrations exist for schema changes and test data is updated
-- **Testing**: Confirm service tests, API tests, and proper use of fixtures/dependency injection
+- **Layering**: Ensure API endpoints delegate to services, services contain business logic
+- **File System Operations**: Check temp file cleanup (try/finally), atomic writes (temp + rename), filename sanitization
+- **Subprocess Handling**: Verify argument lists (never shell=True), timeouts, stderr capture, error handling
+- **Testing**: Confirm service tests, API tests, and proper use of fixtures/dependency injection (tmp_path, mock subprocesses)
 - **Observability**: Check metrics integration, proper exception types, shutdown coordination
 - **Type Safety**: Verify type hints on all functions, mypy compliance, proper Pydantic usage
 

@@ -31,26 +31,26 @@ When invoked, you will:
    - Maintain consistency with the project's architecture, patterns, and conventions as documented in the codebase
 
 5. **Leverage Project Context**:
-   - Reference CLAUDE.md to understand the layered architecture, dependency injection patterns, testing requirements
+   - Reference CLAUDE.md (or AGENTS.md) to understand the layered architecture, dependency injection patterns, testing requirements
    - Consider the product domain model from `docs/product_brief.md`
-   - Ensure your plan respects the project's conventions around services, models, schemas, APIs, and testing
+   - Ensure your plan respects the project's conventions around services, schemas, APIs, and testing
 
 ## Working Principles
 
 - **Documentation-Driven**: Always read the relevant documentation rather than relying on assumptions. The planning template in `docs/commands/plan_feature.md` is your primary guide.
 - **Clarity Over Brevity**: Plans should be comprehensive enough that developers can implement them without constant clarification.
-- **Context-Aware**: Your plans should fit naturally into the existing Flask + SQLAlchemy architecture and patterns.
+- **Context-Aware**: Your plans should fit naturally into the existing Flask backend architecture and patterns.
 - **Proactive Clarification**: If requirements are ambiguous or incomplete, ask specific questions before proceeding.
-- **Quality Assurance**: Include testing considerations (service tests, API tests), database migrations, error handling, and potential risks in your plans.
+- **Quality Assurance**: Include testing considerations (service tests, API tests), file system safety, error handling, and potential risks in your plans.
 
 ## Backend Planning Considerations
 
 Your plans should address:
-- **Data Model**: SQLAlchemy models with relationships, constraints, migrations
-- **Service Layer**: Business logic, transaction boundaries, error handling
+- **File System Operations**: Temp file cleanup, atomic writes, filename sanitization
+- **Service Layer**: Business logic, subprocess handling, error handling
 - **API Layer**: Flask endpoints, request/response schemas, validation
-- **Testing**: Service tests and API tests with proper fixtures
-- **Database**: Migration strategy, test data updates, transaction management
+- **Testing**: Service tests and API tests with proper fixtures (temp directories, mock subprocesses)
+- **Subprocess Integration**: Pandoc invocation, timeout handling, error capture
 - **Observability**: Metrics integration, logging, shutdown coordination
 - **Dependencies**: Service injection, wiring in container
 

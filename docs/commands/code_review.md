@@ -68,11 +68,11 @@ List every correctness issue in descending severity using the template in `<find
 - Confidence: <High / Medium / Low>
 </finding_template>
 
-> **No-bluff rule:** For every **Blocker** or **Major**, include either (a) a runnable test sketch (pytest/service/API) or (b) step-by-step logic showing the failure (e.g., missing flush before S3 upload, `scalar_one_or_none()` returning `None`). Otherwise downgrade or move to *Questions*.
+> **No-bluff rule:** For every **Blocker** or **Major**, include either (a) a runnable test sketch (pytest/service/API) or (b) step-by-step logic showing the failure (e.g., temp file not cleaned up, subprocess timeout not handled). Otherwise downgrade or move to *Questions*.
 
 Severity:
-- **Blocker** = violates product intent, corrupts or loses data, breaks migrations or DI wiring, untestable core flow → typically `NO-GO`.
-- **Major** = correctness risk, API/contract mismatch, ambiguous behavior affecting scope, migration/test data drift → often `GO-WITH-CONDITIONS`.
+- **Blocker** = violates product intent, corrupts or loses files, breaks DI wiring, untestable core flow → typically `NO-GO`.
+- **Major** = correctness risk, API/contract mismatch, ambiguous behavior affecting scope, missing file system safety → often `GO-WITH-CONDITIONS`.
 - **Minor** = non-blocking clarity/ergonomics.
 
 ### 4) Over-Engineering & Refactoring Opportunities
@@ -86,7 +86,7 @@ Highlight hotspots with unnecessary abstraction, duplication, or unclear ownersh
 </refactor_opportunity_template>
 
 ### 5) Style & Consistency
-Call out substantive consistency issues that threaten maintainability (transactions, error handling, metrics usage) and summarize them with `<style_consistency_template>`.
+Call out substantive consistency issues that threaten maintainability (file operations, error handling, metrics usage) and summarize them with `<style_consistency_template>`.
 
 <style_consistency_template>
 - Pattern: <inconsistency observed>
@@ -99,20 +99,20 @@ Call out substantive consistency issues that threaten maintainability (transacti
 For each changed behavior, document the exercised scenarios, supporting fixtures/hooks, and any coverage gaps. Capture the details with `<test_coverage_template>`. Mark missing scenarios or hooks as **Major** and propose the minimum viable tests.
 
 <test_coverage_template>
-- Surface: <API/service/migration/etc.>
+- Surface: <API/service/subprocess operation/etc.>
 - Scenarios:
   - Given <context>, When <action>, Then <outcome> (`tests/path::test_name`)
-- Hooks: <fixtures/factories/injector wiring>
+- Hooks: <temp directory fixtures/mock subprocesses/injector wiring>
 - Gaps: <missing cases or instrumentation>
 - Evidence: <code_path:lines or test file references>
 </test_coverage_template>
 
 ### 7) **Adversarial Sweep (must attempt ≥3 credible failures or justify none)**
 Attack likely backend fault lines:
-- Derived state ↔ persistence: filtered queries driving deletes, quantity recomputations, S3 cleanups.
-- Transactions/session usage: missing `flush()`, partial commits, lack of rollback on exception.
+- File system operations: temp files not cleaned up, missing atomic writes (temp + rename), filename sanitization bypassed.
+- Subprocess handling: missing timeouts, stderr not captured, subprocess failures not caught.
 - Dependency injection: providers not wired, services missing metrics/shutdown dependencies.
-- Migrations/test data: schema drift, missing Alembic revision, dataset not updated.
+- File system safety: race conditions on unique naming, trash expiry not enforced, orphaned files.
 - Observability: counters never incremented, timers using `time.time()`, missing shutdown hooks.
 
 Report adversarial findings using `<finding_template>`. If the sweep turns up no credible failures, document the attempted attacks and rationale with `<adversarial_proof_template>`.
@@ -134,7 +134,7 @@ Document critical invariants the code must maintain, providing at least three en
   - Evidence: <additional path:lines as needed>
 </invariant_template>
 
-> If an entry shows filtered/derived state driving a persistent write/cleanup without a guard, escalate to at least **Major**.
+> If an entry shows filtered/derived state driving a persistent file operation/cleanup without a guard, escalate to at least **Major**.
 
 ### 9) Questions / Needs-Info
 List unresolved questions that block confidence in the change, explaining why each matters and what clarification is required. Record them with `<question_template>`.
@@ -162,20 +162,20 @@ State your confidence level and rationale, using `<confidence_template>` to keep
 ---
 
 ## Method (how to think)
-1) **Assume wrong until proven**: stress transactions, DI wiring, migrations, and test data updates.  
-2) **Quote evidence**: every claim includes `file:lines` (and plan refs when applicable).  
-3) **Be diff-aware**: focus on changed code first, but validate touchpoints (models, schemas, services, API, tests, metrics).  
-4) **Prefer minimal fixes**: propose the smallest change that closes the risk (e.g., add `selectinload`, add negative test, wire provider).  
-5) **Don’t self-certify**: never claim “fixed”; suggest patches or tests.
+1) **Assume wrong until proven**: stress file system safety, DI wiring, subprocess handling, and temp file cleanup.
+2) **Quote evidence**: every claim includes `file:lines` (and plan refs when applicable).
+3) **Be diff-aware**: focus on changed code first, but validate touchpoints (schemas, services, API, tests, metrics, file operations).
+4) **Prefer minimal fixes**: propose the smallest change that closes the risk (e.g., add try/finally for cleanup, add timeout to subprocess, wire provider).
+5) **Don't self-certify**: never claim "fixed"; suggest patches or tests.
 
 ---
 
 ## Backend specifics to keep in mind
-- Layering: API endpoints stay thin, services own business logic, models stay declarative.
-- SQLAlchemy sessions: proper `flush`, transaction scope, rollback on error, avoid leaking sessions.
-- Migrations & seed data: every schema change needs Alembic revision and updated `app/data/test_data/` where relevant.
-- Metrics & shutdown: integrate with `MetricsService` and `ShutdownCoordinator` when background work/logging is added.
-- Storage integrations: S3 operations after DB flush, cleanup best-effort on delete paths.
+- Layering: API endpoints stay thin, services own business logic.
+- File system operations: atomic writes (temp + rename), cleanup in try/finally blocks, filename sanitization.
+- Subprocess handling: use argument lists (never shell=True), set timeouts, capture stderr, handle CalledProcessError.
+- Metrics & shutdown: integrate with `MetricsService` and `ShutdownCoordinator` when background work is added.
+- Temp file management: always clean up temp files, use context managers or try/finally.
 - Observability: typed exceptions, `handle_api_errors`, ruff/mypy compliance, deterministic tests.
 
 ---
