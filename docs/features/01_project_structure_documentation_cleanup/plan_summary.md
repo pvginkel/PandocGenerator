@@ -33,7 +33,23 @@
 - Add temp file cleanup validation
 - Add Pandoc subprocess testing requirements
 
-## 1.3 Update pyproject.toml Dependencies
+## 1.3 Update Agent Descriptions
+
+**Files to review and adapt (recursively in `.claude/`):**
+- `.claude/agent-descriptions.md` - Update agent descriptions to reference Pandoc converter context
+- `.claude/agents/code-reviewer.md` - Update references from electronics inventory to Pandoc converter
+- `.claude/agents/code-writer.md` - Update project context references
+- `.claude/agents/plan-writer.md` - Update domain understanding references
+- `.claude/agents/plan-reviewer.md` - Update product brief references
+
+**Updates:**
+- Replace "Electronics Inventory Backend" with "Pandoc Converter Backend"
+- Remove database-specific review criteria (SQLAlchemy models, migrations, etc.)
+- Add file system and subprocess validation criteria
+- Update product domain references from electronics parts to document conversion
+- Keep references to CLAUDE.md and docs/commands/* but note they'll be updated
+
+## 1.4 Update pyproject.toml Dependencies
 
 **Remove:**
 - SQLAlchemy, Alembic
