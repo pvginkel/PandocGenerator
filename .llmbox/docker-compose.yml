@@ -21,5 +21,9 @@ services:
       - ../backend/.git:/work/backend/.git:ro
       - ../frontend:/work/frontend:rw
       - ../frontend/.git:/work/frontend/.git:ro
+      - ../../ElectronicsInventory/backend:/work/source-backend:rw
+      - ../../ElectronicsInventory/backend/.git:/work/source-backend/.git:ro
+      - ../../ElectronicsInventory/frontend:/work/source-frontend:rw
+      - ../../ElectronicsInventory/frontend/.git:/work/source-frontend/.git:ro
     # Required for Chromium
     shm_size: 1G
