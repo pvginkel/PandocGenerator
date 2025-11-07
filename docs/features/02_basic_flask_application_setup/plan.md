@@ -42,7 +42,7 @@ Create a minimal Flask application foundation that establishes the architecture 
 
 "All routes must start with /api"
 
-"OpenAPI endpoint: /api/openapi.json"
+"OpenAPI endpoint: /api/docs/openapi.json"
 
 "Health endpoints: /api/health/readyz - actual health check (Pandoc availability, xelatex availability, directory permissions), /api/health/healthz - static response"
 
@@ -55,7 +55,7 @@ Create a minimal Flask application foundation that establishes the architecture 
 - Dependency injection container without database session providers
 - Custom exception classes for file operations (FileNotFoundException, ConversionFailedException, etc.)
 - Error handling decorator without database rollback logic
-- OpenAPI documentation via SpecTree at `/api/docs` and `/api/openapi.json`
+- OpenAPI documentation via SpecTree at `/api/docs` and `/api/docs/openapi.json`
 - Health check endpoints at `/api/health/readyz` (with Pandoc/xelatex/directory checks) and `/api/health/healthz` (static)
 - Graceful shutdown coordinator integration (adapted from source)
 - Temporary file manager for conversion operations
@@ -220,7 +220,7 @@ Create a minimal Flask application foundation that establishes the architecture 
 - Errors: Never fails (always returns 200)
 - Evidence: `/work/source-backend/app/api/health.py:64-72` shows healthz implementation
 
-- Surface: GET /api/openapi.json
+- Surface: GET /api/docs/openapi.json
 - Inputs: None
 - Outputs: HTTP 200 with OpenAPI 3.0 specification JSON
 - Errors: None expected
@@ -483,7 +483,7 @@ Not applicable - this phase establishes backend infrastructure only. No user-fac
 
 - Surface: OpenAPI documentation
 - Scenarios:
-  - Given app configured, When GET /api/openapi.json, Then valid OpenAPI 3.0 spec returned with correct structure
+  - Given app configured, When GET /api/docs/openapi.json, Then valid OpenAPI 3.0 spec returned with correct structure
   - Given app configured, When GET /api/docs, Then redirect to /api/docs/swagger/
   - Given OpenAPI spec retrieved, When iterating paths in spec, Then all paths are callable via test client (validates spec matches actual routes)
 - Fixtures / hooks: Standard client fixture, JSON validation for OpenAPI schema

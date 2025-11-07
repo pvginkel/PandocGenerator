@@ -154,11 +154,11 @@ The plan demonstrates solid grounding in the source architecture and provides co
 
 **Minor — OpenAPI path validation deferred without concrete test scenario**
 
-**Evidence:** `plan:533-534` — "Risk: SpecTree OpenAPI paths conflict with Flask route patterns" with mitigation "Test OpenAPI spec generation, verify all documented routes are callable" but test plan (lines 466-471) only validates "/api/openapi.json returns valid spec" without route callability check
+**Evidence:** `plan:533-534` — "Risk: SpecTree OpenAPI paths conflict with Flask route patterns" with mitigation "Test OpenAPI spec generation, verify all documented routes are callable" but test plan (lines 466-471) only validates "/api/docs/openapi.json returns valid spec" without route callability check
 
 **Why it matters:** If SpecTree generates paths like `/health/readyz` but actual routes are `/api/health/readyz` due to blueprint prefix composition, OpenAPI spec will be wrong. Plan identifies this risk but doesn't translate it into a test scenario that validates spec paths match callable routes.
 
-**Fix suggestion:** Add test scenario to section 13: "Given app configured with SpecTree, When GET /api/openapi.json, Then all paths in spec are callable via test client GET/POST". This ensures OpenAPI spec reflects actual routing.
+**Fix suggestion:** Add test scenario to section 13: "Given app configured with SpecTree, When GET /api/docs/openapi.json, Then all paths in spec are callable via test client GET/POST". This ensures OpenAPI spec reflects actual routing.
 
 **Confidence:** Medium
 
